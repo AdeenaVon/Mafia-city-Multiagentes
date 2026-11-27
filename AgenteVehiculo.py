@@ -6,7 +6,7 @@ import pandas as pd
 class AgenteVehiculo(ap.Agent):
 
     def setup(self):
-        # self. de ubicacion en coordenadas, todos estan en formato [x, y, z]
+        # self. de ubicacion en coordenadas
         self.pos = [0.0, 0.0, 0.0]
         self.pos_anterior = [0.0, 0.0, 0.0]
         self.pos_i = [0.0, 0.0, 0.0]
@@ -26,7 +26,7 @@ class AgenteVehiculo(ap.Agent):
         self.coalicion = 0
 
     def calcular_eta(self, pos_semaforo):
-        # Distancia en pasos de 8 unidades hasta el semaforo
+        # Distancia en pasos de 8 unidades hasta el centro del cruce
         dx = abs(pos_semaforo[0] - self.pos[0]) / 8.0
         dz = abs(pos_semaforo[2] - self.pos[2]) / 8.0
         self.eta = int(round(dx + dz))
@@ -50,7 +50,7 @@ class AgenteVehiculo(ap.Agent):
         self.buzon = []
 
     def moverse(self):
-        # Guardar posicion anterior para que el motor 3D interpole suave
+        # Guardar posicion anterior para el grafico se tome su tiempo
         self.pos_anterior = list(self.pos)
 
         siguiente_pos = [
@@ -59,13 +59,13 @@ class AgenteVehiculo(ap.Agent):
             self.pos[2] + self.dir[2]
         ]
 
-        # Si esta justo frente al cruce (eta == 1) y no tiene luz verde, se detiene
-        if self.eta == 1 and self.permiso_avanzar == False:
+        # Frenar en eta == 3 (24 unidades antes del centro, justo atras de las lineas peatonales)
+        if self.eta == 3 and self.permiso_avanzar == False:
             self.moviendose = False
             return
 
-        # Si la celda de enfrente esta libre, avanza 8 unidades
-        if self.model.celda_ocupada(siguiente_pos, self.id) == False:
+        # Verificar espacio libre solo contra coches en su mismo carril/direccion
+        if self.model.espacio_libre(siguiente_pos, self.dir, self.id, distancia_min=16.0) == True:
             self.pos = siguiente_pos
             self.moviendose = True
         else:

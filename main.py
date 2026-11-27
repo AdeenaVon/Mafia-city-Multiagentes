@@ -190,10 +190,12 @@ def main():
         'steps': 5000,
         'seed': 42,
         'modo_control': 'shapley',
-        'rango_deteccion': 4,
+        'rango_deteccion': 6,
+        'max_autos_calle': 4,
         'tasa_x': 0.35,
         'tasa_z': 0.15
     }
+    
     modelo = ModeloCiudad(parametros)
     modelo.setup()
 

@@ -9,8 +9,7 @@ from AgenteSemaforo import AgenteSemaforo
 class ModeloCiudad(ap.Model):
 
     def setup(self):
-        # Calles reales de City.py (-128 a 128, carreteras en -72, 0, 72)
-        # Cada paso avanza 8.0 unidades
+        # Calles reales de la ciudad (-128 a 128, carreteras en -72, 0, 72)
         self.rutas = [
             {'pos_i': [-128.0, 0.0, -72.0], 'pos_f': [128.0, 0.0, -72.0], 'dir': [8.0, 0.0, 0.0],  'coalicion': 0},
             {'pos_i': [128.0, 0.0, 0.0],    'pos_f': [-128.0, 0.0, 0.0],  'dir': [-8.0, 0.0, 0.0], 'coalicion': 0},
@@ -34,14 +33,28 @@ class ModeloCiudad(ap.Model):
         self.vehiculos = ap.AgentList(self, 0, AgenteVehiculo)
         self.completados = 0
 
+    def contar_autos_en_ruta(self, ruta):
+        #Cuenta los carros activos en la misma dir
+        contador = 0
+        for v in self.vehiculos:
+            if v.objetivo == False and v.pos_i == ruta['pos_i']:
+                contador += 1
+        return contador
+
     def generar_vehiculos(self):
+        
+        #checa que no haya demasiados carros en la misma calle (no pueden haber mas de 5)
         for ruta in self.rutas:
+            if self.contar_autos_en_ruta(ruta) >= self.p.max_autos_calle:
+                continue
+
             prob = self.p.tasa_z
             if ruta['coalicion'] == 0:
                 prob = self.p.tasa_x
 
+            # Genera un nuevo coche con probabilidad prob si hay espacio libre en la calle
             if self.random.random() < prob:
-                if self.celda_ocupada(ruta['pos_i'], -1) == False:
+                if self.espacio_libre(ruta['pos_i'], ruta['dir'], -1, distancia_min=16.0) == True:
                     coche = AgenteVehiculo(self)
                     coche.pos_i = list(ruta['pos_i'])
                     coche.pos = list(ruta['pos_i'])
@@ -51,12 +64,15 @@ class ModeloCiudad(ap.Model):
                     coche.coalicion = ruta['coalicion']
                     self.vehiculos.append(coche)
 
-    def celda_ocupada(self, posicion, ignorar_id):
+    def espacio_libre(self, posicion, dir_vec, ignorar_id, distancia_min=16.0):
+        # Solo revisa colision contra coches que van en la misma calle y direccion
         for v in self.vehiculos:
-            if v.objetivo == False and v.id != ignorar_id:
-                if v.pos == posicion:
-                    return True
-        return False
+            if v.objetivo == False and v.id != ignorar_id and v.dir == dir_vec:
+                dx = abs(v.pos[0] - posicion[0])
+                dz = abs(v.pos[2] - posicion[2])
+                if dx < distancia_min and dz < distancia_min:
+                    return False
+        return True
 
     def obtener_semaforo_adelante(self, vehiculo):
         mejor_sem = None
@@ -72,9 +88,9 @@ class ModeloCiudad(ap.Model):
             sz = sem.pos[2]
 
             if dx != 0 and vz == sz:
-                # Pasos de 8 unidades hacia adelante
                 signo = 1.0 if dx > 0 else -1.0
                 dist = ((sx - vx) * signo) / 8.0
+                # Sigue detectando el semaforo hasta que termina de cruzarlo (dist >= 1)
                 if dist >= 1 and dist < menor_dist:
                     menor_dist = dist
                     mejor_sem = sem
@@ -95,16 +111,16 @@ class ModeloCiudad(ap.Model):
         return None
 
     def step(self):
-        # 1. Nacen nuevos coches
+        #Nacen nuevos coches respetando el limite por calle
         self.generar_vehiculos()
 
-        # 2. Los coches buscan su semaforo y le mandan REQUEST si estan cerca
+        #Los coches buscan su semaforo y le mandan REQUEST si estan en rango
         for v in self.vehiculos:
             if v.objetivo == False:
                 sem = self.obtener_semaforo_adelante(v)
                 if sem != None:
                     v.calcular_eta(sem.pos)
-                    if v.eta <= self.p.rango_deteccion:
+                    if 1 <= v.eta <= self.p.rango_deteccion:
                         v.enviar_request(sem)
                     else:
                         v.permiso_avanzar = True
@@ -112,13 +128,13 @@ class ModeloCiudad(ap.Model):
                     v.eta = 999
                     v.permiso_avanzar = True
 
-        # 3. Cada semaforo decide con Shapley y responde INFORM
+        #Cada semaforo decide con Shapley y responde INFORM
         self.semaforos.step()
 
-        # 4. Los coches leen su buzon y avanzan
+        #Los coches leen su buzon y avanzan
         self.vehiculos.step()
 
-        # 5. Contar los que llegaron a pos_f y quitarlos
+        #Contar los que llegaron a pos_f y quitarlos
         activos = []
         for v in self.vehiculos:
             if v.objetivo == True:
@@ -128,7 +144,7 @@ class ModeloCiudad(ap.Model):
 
         self.vehiculos = ap.AgentList(self, activos)
 
-        # 6. Guardar metricas del paso
+        #Guardar metricas del paso
         total = len(self.vehiculos)
         en_movimiento = 0
         for v in self.vehiculos:

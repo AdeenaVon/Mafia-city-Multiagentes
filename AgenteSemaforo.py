@@ -13,7 +13,7 @@ class AgenteSemaforo(ap.Agent):
         self.estado_luces = "X_VERDE"  # "X_VERDE" o "Z_VERDE"
         self.contador_fijo = 0
 
-        # comunicacion y cola local
+        # comunicacion
         self.buzon = []
         self.cola = []
 
@@ -34,11 +34,13 @@ class AgenteSemaforo(ap.Agent):
         self.buzon = []
 
     def formar_coaliciones(self):
-        self.coaliciones = {0: [], 1: []} #(0 = horizontal eje X, 1 = vertical eje Z)
+        self.coaliciones = {0: [], 1: []}
 
         for peticion in self.cola:
-            grupo = peticion['coalicion']
-            self.coaliciones[grupo].append(peticion)
+            # Solo contamos para Shapley los coches que vienen llegando o esperando (eta >= 3)
+            if peticion['eta'] >= 3:
+                grupo = peticion['coalicion']
+                self.coaliciones[grupo].append(peticion)
 
     def funcion_caracteristica(self, subconjunto):
         if len(subconjunto) == 0:
@@ -46,10 +48,10 @@ class AgenteSemaforo(ap.Agent):
 
         valor = 0.0
         for grupo in subconjunto:
-            # Cada coche esperando aporta 1
+            # Cada coche en la coalicion vale 1
             valor += len(self.coaliciones[grupo])
 
-        # Bono de +1 por prevencion de choques cuando coordina ambas calles
+        # Bono de +1 por prevencion pa q no choquen
         if len(subconjunto) == 2:
             valor += 1.0
 
@@ -77,28 +79,37 @@ class AgenteSemaforo(ap.Agent):
 
             self.valores_shapley[i] = contribucion
 
+    def hay_coche_cruzando(self):
+        # Revisa si algun coche ya paso la linea de alto (eta 1 o 2) y sigue en medio del cruce
+        for peticion in self.cola:
+            if peticion['eta'] < 3:
+                return True
+        return False
+
     def decidir_y_notificar(self):
-        if self.model.p.modo_control == "shapley":
-            if len(self.cola) > 0:
-                if self.valores_shapley[0] > self.valores_shapley[1]:
-                    self.estado_luces = "X_VERDE"
-                elif self.valores_shapley[1] > self.valores_shapley[0]:
-                    self.estado_luces = "Z_VERDE"
-        else:
-            # Semaforo tradicional de ciclo fijo (cambia cada 5 turnos)
-            self.contador_fijo += 1
-            if self.contador_fijo >= 5:
-                if self.estado_luces == "X_VERDE":
-                    self.estado_luces = "Z_VERDE"
-                else:
-                    self.estado_luces = "X_VERDE"
-                self.contador_fijo = 0
+        # Solo cambia de luz si nadie esta a la mitad del cruce
+        if self.hay_coche_cruzando() == False:
+            if self.model.p.modo_control == "shapley":
+                if len(self.cola) > 0:
+                    if self.valores_shapley[0] > self.valores_shapley[1]:
+                        self.estado_luces = "X_VERDE"
+                    elif self.valores_shapley[1] > self.valores_shapley[0]:
+                        self.estado_luces = "Z_VERDE"
+            else:
+                # Semaforo tradicional de ciclo fijo (cambia cada 5)
+                self.contador_fijo += 1
+                if self.contador_fijo >= 5:
+                    if self.estado_luces == "X_VERDE":
+                        self.estado_luces = "Z_VERDE"
+                    else:
+                        self.estado_luces = "X_VERDE"
+                    self.contador_fijo = 0
 
         coalicion_ganadora = 0
         if self.estado_luces == "Z_VERDE":
             coalicion_ganadora = 1
 
-        # Mandar mensaje INFORM a cada coche en cola
+        # Mandar mensaje INFORM a los de la cola para que pasem
         for peticion in self.cola:
             vehiculo = self.model.buscar_vehiculo(peticion['sender'])
             if vehiculo != None:
