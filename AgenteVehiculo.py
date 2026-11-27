@@ -9,8 +9,8 @@ class AgenteVehiculo(ap.Agent):
         # self. de ubicacion en coordenadas
         self.pos = [0.0, 0.0, 0.0]
         self.pos_anterior = [0.0, 0.0, 0.0]
-        self.pos_i = [0.0, 0.0, 0.0]
-        self.pos_f = [0.0, 0.0, 0.0]
+        self.pos_i = [0.0, 0.0, 0.0]    #inical
+        self.pos_f = [0.0, 0.0, 0.0]    #final
         self.dir = [0.0, 0.0, 0.0]  # [8,0,0] derecha, [-8,0,0] izquierda, [0,0,8] abajo, [0,0,-8] arriba
 
         # comunicacion con semaforo

@@ -102,56 +102,6 @@ def axes():
     glEnable(GL_LIGHTING)
 
 
-def draw_cube_light(x, y, z, size, color):
-    glColor3fv(color)
-    s = size / 2.0
-    glBegin(GL_QUADS)
-    # Cara superior
-    glVertex3f(x - s, y + s, z - s)
-    glVertex3f(x + s, y + s, z - s)
-    glVertex3f(x + s, y + s, z + s)
-    glVertex3f(x - s, y + s, z + s)
-    # Frente y atras
-    glVertex3f(x - s, y - s, z + s)
-    glVertex3f(x + s, y - s, z + s)
-    glVertex3f(x + s, y + s, z + s)
-    glVertex3f(x - s, y + s, z + s)
-    glVertex3f(x - s, y - s, z - s)
-    glVertex3f(x + s, y - s, z - s)
-    glVertex3f(x + s, y + s, z - s)
-    glVertex3f(x - s, y + s, z - s)
-    # Izquierda y derecha
-    glVertex3f(x - s, y - s, z - s)
-    glVertex3f(x - s, y - s, z + s)
-    glVertex3f(x - s, y + s, z + s)
-    glVertex3f(x - s, y + s, z - s)
-    glVertex3f(x + s, y - s, z - s)
-    glVertex3f(x + s, y - s, z + s)
-    glVertex3f(x + s, y + s, z + s)
-    glVertex3f(x + s, y + s, z - s)
-    glEnd()
-
-
-def draw_traffic_indicators(semaforos):
-    # Dibuja indicadores visuales de luz verde/roja por eje en cada interseccion
-    glDisable(GL_LIGHTING)
-    for sem in semaforos:
-        sx, _, sz = sem.pos
-        if sem.estado_luces == "X_VERDE":
-            color_x = (0.1, 0.95, 0.2)
-            color_z = (0.95, 0.15, 0.15)
-        else:
-            color_x = (0.95, 0.15, 0.15)
-            color_z = (0.1, 0.95, 0.2)
-
-        # Indicadores sobre los bordes del cruce para Eje X y Eje Z
-        draw_cube_light(sx - 10.0, 9.5, sz, 2.2, color_x)
-        draw_cube_light(sx + 10.0, 9.5, sz, 2.2, color_x)
-        draw_cube_light(sx, 9.5, sz - 10.0, 2.2, color_z)
-        draw_cube_light(sx, 9.5, sz + 10.0, 2.2, color_z)
-    glEnable(GL_LIGHTING)
-
-
 def init():
     pygame.init()
     pygame.display.set_mode((WIDTH, HEIGHT), DOUBLEBUF | OPENGL)
@@ -195,7 +145,6 @@ def main():
         'tasa_x': 0.35,
         'tasa_z': 0.15
     }
-    
     modelo = ModeloCiudad(parametros)
     modelo.setup()
 
@@ -204,7 +153,7 @@ def main():
 
     # Temporizador para sincronizar pasos discretos (AgentPy) con 60 FPS (OpenGL)
     tiempo_acumulado = 0.0
-    duracion_step = 0.25  # Cada 0.25s avanza 1 step logico de AgentPy
+    duracion_step = 0.25
     paso_actual = 0
 
     clock = pygame.time.Clock()
@@ -223,7 +172,6 @@ def main():
                 elif event.key == pygame.K_p:
                     show_axes = not show_axes
                 elif event.key == pygame.K_m:
-                    # Alternar en vivo entre Shapley y Ciclo Fijo
                     if modelo.p.modo_control == 'shapley':
                         modelo.p.modo_control = 'fijo'
                     else:
@@ -247,7 +195,6 @@ def main():
             modelo.step()
             paso_actual += 1
 
-            # Registrar nuevos coches creados y limpiar los que ya llegaron a pos_f
             ids_activos = set()
             for v in modelo.vehiculos:
                 ids_activos.add(v.id)
@@ -291,7 +238,7 @@ def main():
         background()
         camera()
         city.draw()
-        draw_traffic_indicators(modelo.semaforos)
+        city.draw_semaforos(modelo.semaforos)
 
         for car in carros_3d.values():
             car.draw()

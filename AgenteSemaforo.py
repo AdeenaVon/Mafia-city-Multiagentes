@@ -43,6 +43,7 @@ class AgenteSemaforo(ap.Agent):
                 self.coaliciones[grupo].append(peticion)
 
     def funcion_caracteristica(self, subconjunto):
+        # Calcula el valor de la coalición (subconjunto) de jugadores (0 o 1)
         if len(subconjunto) == 0:
             return 0.0
 
