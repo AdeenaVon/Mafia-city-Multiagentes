@@ -41,6 +41,44 @@ class City:
         glVertex3f(x1, y, z2)
         glEnd()
 
+    def draw_arrow(self, x, z, rot=0):
+        glPushMatrix()
+        glTranslatef(x, .055, z)
+        glRotatef(rot, 0, 1, 0)
+        glColor3f(1.0, .85, .35)
+
+        # Cuerpo rectangular: 4 x 20 unidades
+        glBegin(GL_QUADS)
+        glVertex3f(-2, 0, -14)
+        glVertex3f(-2, 0, 6)
+        glVertex3f(2, 0, 6)
+        glVertex3f(2, 0, -14)
+        glEnd()
+
+        # Punta triangular: 8 unidades de ancho y 8 de largo
+        glBegin(GL_TRIANGLES)
+        glVertex3f(-4, 0, 6)
+        glVertex3f(0, 0, 14)
+        glVertex3f(4, 0, 6)
+        glEnd()
+
+        glPopMatrix()
+
+    def draw_arrows(self):
+        # Una flecha por tramo, fuera de los cruces
+        tramos = [-106, -36, 36, 106]
+
+        for r in self.roads:
+            # Calles horizontales (eje X)
+            rot_x = -90 if r == 0 else 90
+            for x in tramos:
+                self.draw_arrow(x, r - 3, rot_x)
+
+            # Calles verticales (eje Z)
+            rot_z = 180 if r == 0 else 0
+            for z in tramos:
+                self.draw_arrow(r - 3, z, rot_z)
+
     def draw_floor(self):
         glDisable(GL_TEXTURE_2D)
         glDisable(GL_LIGHTING)
@@ -100,6 +138,8 @@ class City:
             glVertex3f(-59, .260, z)
             glVertex3f(-13, .260, z)
             glEnd()
+        # Flechas de sentido de circulacion sobre el asfalto
+        self.draw_arrows()
         glEnable(GL_LIGHTING)
 
     def put(self, name, x, z, rot=0, scale=1.0, y=.25):
