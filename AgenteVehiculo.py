@@ -1,6 +1,4 @@
 import agentpy as ap
-import numpy as np
-import pandas as pd
 
 
 class AgenteVehiculo(ap.Agent):
@@ -13,6 +11,9 @@ class AgenteVehiculo(ap.Agent):
         self.pos_f = [0.0, 0.0, 0.0]    #final
         self.dir = [0.0, 0.0, 0.0]  # [8,0,0] derecha, [-8,0,0] izquierda, [0,0,8] abajo, [0,0,-8] arriba
 
+        self.ruta = []
+        self.indice_destino = 1
+
         # comunicacion con semaforo
         self.buzon = []
         self.eta = 999
@@ -24,6 +25,23 @@ class AgenteVehiculo(ap.Agent):
 
         # para shapley (0 = horizontal eje X, 1 = vertical eje Z)
         self.coalicion = 0
+
+    def asignar_ruta(self, ruta):
+        self.ruta = ruta
+        self.indice_destino = 1
+        self.pos_i = list(ruta[0])
+        self.pos = list(ruta[0])
+        self.pos_anterior = list(ruta[0])
+        self.pos_f = list(ruta[-1])
+        self.orientar_hacia_destino()
+
+    def orientar_hacia_destino(self):
+        destino = self.ruta[self.indice_destino]
+        dx = destino[0] - self.pos[0]
+        dz = destino[2] - self.pos[2]
+        distancia = abs(dx) + abs(dz)
+        self.dir = [8.0 * dx / distancia, 0.0, 8.0 * dz / distancia]
+        self.coalicion = 0 if dx else 1
 
     def calcular_eta(self, pos_semaforo):
         # Distancia en pasos de 8 unidades hasta el centro del cruce
@@ -83,3 +101,7 @@ class AgenteVehiculo(ap.Agent):
         self.procesar_buzon()
         self.moverse()
         self.verificar_objetivo()
+
+        if not self.objetivo and tuple(self.pos) == self.ruta[self.indice_destino]:
+            self.indice_destino += 1
+            self.orientar_hacia_destino()

@@ -3,6 +3,10 @@ from OpenGL.GL import *
 
 
 class Carro:
+    SEMIVIA_DELANTERA = 0.73
+    EJE_DELANTERO_Z = 1.301
+    EJE_TRASERO_Z = -1.309
+
     def __init__(self, dim=123, vel=13.0, scale=3.0):
         self.DimBoard = dim
         self.Position = [0.0, 0.0, 0.0]
@@ -16,6 +20,7 @@ class Carro:
         self.Llanta_ang = 0.0
         self.motor_cos = 0.0
         self.city = None
+        self.giro = None
 
     def getComponents(self, comp):
         self.component = comp
@@ -60,31 +65,64 @@ class Carro:
         self.Rota = 0
         
     
-    #SE AGREGO ESTEEEEEEE
-    def update_agente(self, pos_anterior, pos_actual, dir_vec, alpha, moviendose, dt):
-        # Interpolacion lineal (lerp) entre la posicion del paso anterior y el paso actual
-        self.Position[0] = pos_anterior[0] + (pos_actual[0] - pos_anterior[0]) * alpha
-        self.Position[2] = pos_anterior[2] + (pos_actual[2] - pos_anterior[2]) * alpha
+    def update_agente(self, pos_anterior, pos_actual, dir_vec, alpha, moviendose):
+        x_anterior, _, z_anterior = pos_anterior
+        x_actual, _, z_actual = pos_actual
+        paso_x = x_actual - x_anterior
+        paso_z = z_actual - z_anterior
+        dir_x, _, dir_z = dir_vec
 
-        # Orientacion del modelo 3D segun el vector direccion [dx, dy, dz]
-        if dir_vec[0] > 0:
-            self.Body_Ry = 90.0
-        elif dir_vec[0] < 0:
-            self.Body_Ry = -90.0
-        elif dir_vec[2] > 0:
-            self.Body_Ry = 0.0
-        elif dir_vec[2] < 0:
-            self.Body_Ry = 180.0
+        # Al llegar a un cruce, el agente ya apunta hacia el siguiente tramo.
+        if moviendose and paso_z * dir_x - paso_x * dir_z != 0:
+            self.giro = ((x_actual, z_actual), (paso_x, paso_z), (dir_x, dir_z))
 
-        # Girar llantas unicamente si el agente esta avanzando
-        if moviendose:
-            radius = 0.373 * self.Scale
-            self.Llanta_ang += math.degrees((self.vel * dt) / radius)
+        self.Ll_F_Ry = 0.0
+        if self.giro is not None:
+            cruce, entrada, salida = self.giro
+            if (x_actual, z_actual) == cruce:
+                # Si el agente se detiene en el cruce, conservar la mitad de la curva.
+                progreso = alpha / 2 if moviendose else 0.5
+            elif (x_anterior, z_anterior) == cruce:
+                progreso = (1 + alpha) / 2
+            else:
+                self.giro = None
+
+        if self.giro is None:
+            x = x_anterior + paso_x * alpha
+            z = z_anterior + paso_z * alpha
+        else:
+            # Bézier cuadrática con el centro del cruce como punto de control.
+            # Las tangentes de los extremos coinciden con las calles.
+            cx, cz = cruce
+            entrada_x, entrada_z = entrada
+            salida_x, salida_z = salida
+            restante = 1 - progreso
+            x = cx - restante**2 * entrada_x + progreso**2 * salida_x
+            z = cz - restante**2 * entrada_z + progreso**2 * salida_z
+            dir_x = restante * entrada_x + progreso * salida_x
+            dir_z = restante * entrada_z + progreso * salida_z
+
+            sentido = math.copysign(1.0, entrada_z * salida_x - entrada_x * salida_z)
+            self.Ll_F_Ry = sentido * 38.0 * math.sin(math.pi * progreso)
+
+        self.Body_Ry = math.degrees(math.atan2(dir_x, dir_z))
+        distancia = math.hypot(x - self.Position[0], z - self.Position[2])
+        self.Position[0] = x
+        self.Position[2] = z
+        self.Llanta_ang += math.degrees(distancia / (0.373 * self.Scale))
 
     def front_wheel(self, x, mirror=False):
+        # Ackermann: la rueda interior apunta más hacia el centro del giro.
+        distancia_ejes = self.EJE_DELANTERO_Z - self.EJE_TRASERO_Z
+        tangente = math.tan(math.radians(self.Ll_F_Ry))
+        angulo = math.degrees(math.atan2(
+            distancia_ejes * tangente,
+            distancia_ejes - x * tangente,
+        ))
+
         glPushMatrix()
-        glTranslatef(x, -0.509, 1.301)
-        glRotatef(self.Ll_F_Ry, 0, 1, 0)
+        glTranslatef(x, -0.509, self.EJE_DELANTERO_Z)
+        glRotatef(angulo, 0, 1, 0)
         glRotatef(self.Llanta_ang, 1, 0, 0)
         if mirror:
             glScalef(-1, 1, 1)
@@ -101,10 +139,10 @@ class Carro:
         glRotatef(self.Body_Ry, 0, 1, 0)
         glScalef(self.Scale, self.Scale, self.Scale)
         self.component[0].render()           # carroceria, sin ruedas incrustadas
-        self.front_wheel(0.73, False)         # izquierda
-        self.front_wheel(-0.73, True)         # derecha
+        self.front_wheel(self.SEMIVIA_DELANTERA)
+        self.front_wheel(-self.SEMIVIA_DELANTERA, mirror=True)
         glPushMatrix()
-        glTranslatef(0, -0.509, -1.309)
+        glTranslatef(0, -0.509, self.EJE_TRASERO_Z)
         glRotatef(self.Llanta_ang, 1, 0, 0)
         self.component[2].render()           # ruedas traseras completas
         glPopMatrix()

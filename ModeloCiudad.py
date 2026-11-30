@@ -1,6 +1,6 @@
+from collections import deque
+
 import agentpy as ap
-import numpy as np
-import pandas as pd
 
 from AgenteVehiculo import AgenteVehiculo
 from AgenteSemaforo import AgenteSemaforo
@@ -9,8 +9,8 @@ from AgenteSemaforo import AgenteSemaforo
 class ModeloCiudad(ap.Model):
 
     def setup(self):
-        # Calles reales de la ciudad (-128 a 128, carreteras en -72, 0, 72)
-        self.rutas = [
+        # Cada calle conecta una entrada con una salida en el sentido de las flechas.
+        self.calles = [
             {'pos_i': [-128.0, 0.0, -72.0], 'pos_f': [128.0, 0.0, -72.0], 'dir': [8.0, 0.0, 0.0],  'coalicion': 0},
             {'pos_i': [128.0, 0.0, 0.0],    'pos_f': [-128.0, 0.0, 0.0],  'dir': [-8.0, 0.0, 0.0], 'coalicion': 0},
             {'pos_i': [-128.0, 0.0, 72.0],  'pos_f': [128.0, 0.0, 72.0],  'dir': [8.0, 0.0, 0.0],  'coalicion': 0},
@@ -27,47 +27,80 @@ class ModeloCiudad(ap.Model):
         ]
 
         self.semaforos = ap.AgentList(self, len(cruces), AgenteSemaforo)
-        for i in range(len(cruces)):
-            self.semaforos[i].pos = list(cruces[i])
+        self.semaforos_por_pos = {}
+        for semaforo, cruce in zip(self.semaforos, cruces):
+            semaforo.pos = list(cruce)
+            self.semaforos_por_pos[tuple(cruce)] = semaforo
 
+        self.grafo_calles = {}
+        for calle in self.calles:
+            eje = 0 if calle['coalicion'] == 0 else 2
+            eje_fijo = 2 - eje
+            cruces_calle = [
+                tuple(cruce) for cruce in cruces
+                if cruce[eje_fijo] == calle['pos_i'][eje_fijo]
+            ]
+            cruces_calle.sort(key=lambda cruce: cruce[eje], reverse=calle['dir'][eje] < 0)
+            nodos = [tuple(calle['pos_i']), *cruces_calle, tuple(calle['pos_f'])]
+            for origen, destino in zip(nodos, nodos[1:]):
+                self.grafo_calles.setdefault(origen, []).append(destino)
+
+        self.salidas = [tuple(calle['pos_f']) for calle in self.calles]
         self.vehiculos = ap.AgentList(self, 0, AgenteVehiculo)
         self.completados = 0
 
-    def contar_autos_en_ruta(self, ruta):
-        #Cuenta los carros activos en la misma dir
-        contador = 0
-        for v in self.vehiculos:
-            if v.objetivo == False and v.pos_i == ruta['pos_i']:
-                contador += 1
-        return contador
+    def buscar_ruta_bfs(self, entrada, salida):
+        pendientes = deque([entrada])
+        anterior = {entrada: None}
+
+        while pendientes:
+            nodo = pendientes.popleft()
+            if nodo == salida:
+                ruta = []
+                while nodo is not None:
+                    ruta.append(nodo)
+                    nodo = anterior[nodo]
+                return ruta[::-1]
+
+            for vecino in self.grafo_calles.get(nodo, ()):
+                if vecino not in anterior:
+                    anterior[vecino] = nodo
+                    pendientes.append(vecino)
+
+        return None
+
+    def contar_autos_en_ruta(self, calle):
+        return sum(not v.objetivo and v.pos_i == calle['pos_i'] for v in self.vehiculos)
 
     def generar_vehiculos(self):
-        
-        #checa que no haya demasiados carros en la misma calle (no pueden haber mas de 5)
-        for ruta in self.rutas:
-            if self.contar_autos_en_ruta(ruta) >= self.p.max_autos_calle:
+        # Sortear el orden de las entradas manteniendo la tasa de cada eje.
+        entradas = list(self.calles)
+        self.random.shuffle(entradas)
+        for calle in entradas:
+            if self.contar_autos_en_ruta(calle) >= self.p.max_autos_calle:
                 continue
 
-            prob = self.p.tasa_z
-            if ruta['coalicion'] == 0:
-                prob = self.p.tasa_x
+            prob = self.p.tasa_x if calle['coalicion'] == 0 else self.p.tasa_z
+            if self.random.random() >= prob:
+                continue
+            if not self.espacio_libre(calle['pos_i'], calle['dir'], -1):
+                continue
 
-            # Genera un nuevo coche con probabilidad prob si hay espacio libre en la calle
-            if self.random.random() < prob:
-                if self.espacio_libre(ruta['pos_i'], ruta['dir'], -1, distancia_min=16.0) == True:
-                    coche = AgenteVehiculo(self)
-                    coche.pos_i = list(ruta['pos_i'])
-                    coche.pos = list(ruta['pos_i'])
-                    coche.pos_anterior = list(ruta['pos_i'])
-                    coche.pos_f = list(ruta['pos_f'])
-                    coche.dir = list(ruta['dir'])
-                    coche.coalicion = ruta['coalicion']
-                    self.vehiculos.append(coche)
+            salida = self.random.choice(self.salidas)
+            ruta = self.buscar_ruta_bfs(tuple(calle['pos_i']), salida)
+            if ruta is not None:
+                coche = AgenteVehiculo(self)
+                coche.asignar_ruta(ruta)
+                self.vehiculos.append(coche)
 
     def espacio_libre(self, posicion, dir_vec, ignorar_id, distancia_min=16.0):
-        # Solo revisa colision contra coches que van en la misma calle y direccion
         for v in self.vehiculos:
-            if v.objetivo == False and v.id != ignorar_id and v.dir == dir_vec:
+            if v.objetivo or v.id == ignorar_id:
+                continue
+            # El centro del cruce solo puede estar ocupado por un coche.
+            if v.pos == posicion:
+                return False
+            if v.dir == dir_vec:
                 dx = abs(v.pos[0] - posicion[0])
                 dz = abs(v.pos[2] - posicion[2])
                 if dx < distancia_min and dz < distancia_min:
@@ -75,34 +108,11 @@ class ModeloCiudad(ap.Model):
         return True
 
     def obtener_semaforo_adelante(self, vehiculo):
-        mejor_sem = None
-        menor_dist = 999
-
-        vx = vehiculo.pos[0]
-        vz = vehiculo.pos[2]
-        dx = vehiculo.dir[0]
-        dz = vehiculo.dir[2]
-
-        for sem in self.semaforos:
-            sx = sem.pos[0]
-            sz = sem.pos[2]
-
-            if dx != 0 and vz == sz:
-                signo = 1.0 if dx > 0 else -1.0
-                dist = ((sx - vx) * signo) / 8.0
-                # Sigue detectando el semaforo hasta que termina de cruzarlo (dist >= 1)
-                if dist >= 1 and dist < menor_dist:
-                    menor_dist = dist
-                    mejor_sem = sem
-
-            if dz != 0 and vx == sx:
-                signo = 1.0 if dz > 0 else -1.0
-                dist = ((sz - vz) * signo) / 8.0
-                if dist >= 1 and dist < menor_dist:
-                    menor_dist = dist
-                    mejor_sem = sem
-
-        return mejor_sem
+        # Un coche en el centro sigue notificando al semáforo hasta salir del cruce.
+        semaforo_actual = self.semaforos_por_pos.get(tuple(vehiculo.pos))
+        if semaforo_actual is not None:
+            return semaforo_actual
+        return self.semaforos_por_pos.get(vehiculo.ruta[vehiculo.indice_destino])
 
     def buscar_vehiculo(self, id_buscado):
         for v in self.vehiculos:
@@ -120,7 +130,7 @@ class ModeloCiudad(ap.Model):
                 sem = self.obtener_semaforo_adelante(v)
                 if sem != None:
                     v.calcular_eta(sem.pos)
-                    if 1 <= v.eta <= self.p.rango_deteccion:
+                    if 0 <= v.eta <= self.p.rango_deteccion:
                         v.enviar_request(sem)
                     else:
                         v.permiso_avanzar = True

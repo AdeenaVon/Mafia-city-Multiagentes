@@ -201,7 +201,7 @@ def main():
                 if v.id not in carros_3d:
                     nuevo_carro = Carro(123, 32.0, 3.5)
                     nuevo_carro.getComponents(components)
-                    nuevo_carro.Position = list(v.pos)
+                    nuevo_carro.Position = list(v.pos_anterior)
                     carros_3d[v.id] = nuevo_carro
 
             ids_borrar = [vid for vid in carros_3d if vid not in ids_activos]
@@ -222,8 +222,7 @@ def main():
                     v.pos,
                     v.dir,
                     alpha,
-                    v.moviendose,
-                    dt
+                    v.moviendose
                 )
 
         total_activos = len(modelo.vehiculos)

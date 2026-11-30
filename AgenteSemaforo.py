@@ -81,7 +81,7 @@ class AgenteSemaforo(ap.Agent):
             self.valores_shapley[i] = contribucion
 
     def hay_coche_cruzando(self):
-        # Revisa si algun coche ya paso la linea de alto (eta 1 o 2) y sigue en medio del cruce
+        # Revisa si algun coche ya paso la linea de alto (eta 0, 1 o 2) y sigue en medio del cruce
         for peticion in self.cola:
             if peticion['eta'] < 3:
                 return True
