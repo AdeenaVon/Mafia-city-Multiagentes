@@ -45,6 +45,17 @@ class ModeloCiudad(ap.Model):
             for origen, destino in zip(nodos, nodos[1:]):
                 self.grafo_calles.setdefault(origen, []).append(destino)
 
+        # Circuitos cerrados del grafo.
+        self.circuitos = set()
+        def buscar_circuitos(inicio, camino):
+            for vecino in self.grafo_calles.get(camino[-1], ()):
+                if vecino == inicio:
+                    self.circuitos.add(frozenset(zip(camino, camino[1:] + [inicio])))
+                elif vecino in self.semaforos_por_pos and vecino not in camino:
+                    buscar_circuitos(inicio, camino + [vecino])
+        for cruce in self.semaforos_por_pos:
+            buscar_circuitos(cruce, [cruce])
+
         self.salidas = [tuple(calle['pos_f']) for calle in self.calles]
         self.vehiculos = ap.AgentList(self, 0, AgenteVehiculo)
         self.completados = 0
@@ -92,6 +103,31 @@ class ModeloCiudad(ap.Model):
                 coche = AgenteVehiculo(self)
                 coche.asignar_ruta(ruta)
                 self.vehiculos.append(coche)
+
+    def cupo_circuito(self, vehiculo):
+        i = vehiculo.indice_destino
+        entrada = (vehiculo.ruta[i - 1], vehiculo.ruta[i])
+        salida = (vehiculo.ruta[i], vehiculo.ruta[i + 1])
+        for circuito in self.circuitos:
+            if salida not in circuito or entrada in circuito:
+                continue
+            ocupados = 0
+            for v in self.vehiculos:
+                if v.objetivo or v.id == vehiculo.id:
+                    continue
+                j = v.indice_destino
+                tramo = (v.ruta[j - 1], v.ruta[j])
+                if tramo in circuito:
+                    ocupados += 1
+                elif j + 1 < len(v.ruta):
+                    siguiente = (v.ruta[j], v.ruta[j + 1])
+                    distancia = sum(abs(a - b) for a, b in zip(v.pos, v.ruta[j]))
+                    if siguiente in circuito and distancia < 24:
+                        ocupados += 1
+            # Reservar espacio en el circuito antes de admitir nuevos coches.
+            if ocupados >= 2 * len(circuito):
+                return False
+        return True
 
     def espacio_libre(self, posicion, dir_vec, ignorar_id, distancia_min=16.0):
         for v in self.vehiculos:
@@ -167,3 +203,4 @@ class ModeloCiudad(ap.Model):
 
         self.record('Fluidez', fluidez)
         self.record('Vehiculos_Activos', total)
+        
