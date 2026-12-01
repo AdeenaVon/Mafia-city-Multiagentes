@@ -4,6 +4,8 @@ import numpy as np
 import pandas as pd
 from itertools import combinations
 
+PESO_ESPERA = 0.25
+
 
 class AgenteSemaforo(ap.Agent):
 
@@ -42,20 +44,20 @@ class AgenteSemaforo(ap.Agent):
                 self.coaliciones[grupo].append(peticion)
 
     def funcion_caracteristica(self, subconjunto):
-        # Calcula el valor de la coalición (subconjunto) de jugadores (0 o 1)
-        if len(subconjunto) == 0:
-            return 0.0
-
-        valor = 0.0
+        valores = [0.0]
         for grupo in subconjunto:
-            # Cada coche en la coalicion vale 1
-            valor += len(self.coaliciones[grupo])
+            peticiones = self.coaliciones[grupo]
+            if not peticiones:
+                continue
 
-        # Bono de +1 por prevencion pa q no choquen
-        if len(subconjunto) == 2:
-            valor += 1.0
+            # El primer coche de la fila determina si hay espacio para avanzar
+            primero = min(peticiones, key=lambda peticion: peticion['eta'])
+            if primero['salida_libre']:
+                espera = sum(peticion['tiempo_espera'] for peticion in peticiones)
+                valores.append(len(peticiones) + PESO_ESPERA * espera)
 
-        return valor
+        # Solo un eje puede tener paso a la vez
+        return max(valores)
 
     def calcular_shapley(self):
         jugadores = [0, 1]

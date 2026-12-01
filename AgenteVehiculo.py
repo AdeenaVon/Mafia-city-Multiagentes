@@ -18,6 +18,8 @@ class AgenteVehiculo(ap.Agent):
         self.buzon = []
         self.eta = 999
         self.permiso_avanzar = True
+        self.tiempo_espera = 0
+        self.semaforo_espera = None
 
         # movimiento
         self.moviendose = False
@@ -44,10 +46,26 @@ class AgenteVehiculo(ap.Agent):
         self.coalicion = 0 if dx else 1
 
     def calcular_eta(self, pos_semaforo):
+        # Reiniciar la espera al cambiar de interseccion
+        if self.semaforo_espera != tuple(pos_semaforo):
+            self.semaforo_espera = tuple(pos_semaforo)
+            self.tiempo_espera = 0
+
         # Distancia en pasos de 8 unidades hasta el centro del cruce
         dx = abs(pos_semaforo[0] - self.pos[0]) / 8.0
         dz = abs(pos_semaforo[2] - self.pos[2]) / 8.0
         self.eta = int(round(dx + dz))
+
+    def salida_libre(self):
+        # Revisar el espacio despues del cruce segun la ruta del coche
+        cruce = self.ruta[self.indice_destino]
+        destino = self.ruta[self.indice_destino + 1]
+        dx = destino[0] - cruce[0]
+        dz = destino[2] - cruce[2]
+        distancia = abs(dx) + abs(dz)
+        direccion = [8.0 * dx / distancia, 0.0, 8.0 * dz / distancia]
+        salida = [cruce[i] + direccion[i] for i in range(3)]
+        return self.model.espacio_libre(salida, direccion, self.id)
 
     def enviar_request(self, semaforo):
         mensaje = {
@@ -56,7 +74,9 @@ class AgenteVehiculo(ap.Agent):
             'sender': self.id,
             'eta': self.eta,
             'coalicion': self.coalicion,
-            'moviendose': self.moviendose
+            'moviendose': self.moviendose,
+            'tiempo_espera': self.tiempo_espera,
+            'salida_libre': self.salida_libre() if self.eta >= 3 else True
         }
         semaforo.buzon.append(mensaje)
 
@@ -82,6 +102,11 @@ class AgenteVehiculo(ap.Agent):
             self.moviendose = False
             return
 
+        # No entrar al cruce si no hay espacio para salir
+        if self.eta == 3 and not self.salida_libre():
+            self.moviendose = False
+            return
+
         # Verificar espacio libre solo contra coches en su mismo carril/direccion
         if self.model.espacio_libre(siguiente_pos, self.dir, self.id, distancia_min=16.0) == True:
             self.pos = siguiente_pos
@@ -100,6 +125,11 @@ class AgenteVehiculo(ap.Agent):
 
         self.procesar_buzon()
         self.moverse()
+
+        # Acumular pasos detenido antes de la interseccion
+        if 3 <= self.eta <= self.model.p.rango_deteccion and not self.moviendose:
+            self.tiempo_espera += 1
+
         self.verificar_objetivo()
 
         if not self.objetivo and tuple(self.pos) == self.ruta[self.indice_destino]:
