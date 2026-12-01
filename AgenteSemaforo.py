@@ -11,7 +11,6 @@ class AgenteSemaforo(ap.Agent):
         # self. de ubicacion y estado
         self.pos = [0.0, 0.0, 0.0]
         self.estado_luces = "X_VERDE"  # "X_VERDE" o "Z_VERDE"
-        self.contador_fijo = 0
 
         # comunicacion
         self.buzon = []
@@ -89,22 +88,11 @@ class AgenteSemaforo(ap.Agent):
 
     def decidir_y_notificar(self):
         # Solo cambia de luz si nadie esta a la mitad del cruce
-        if self.hay_coche_cruzando() == False:
-            if self.model.p.modo_control == "shapley":
-                if len(self.cola) > 0:
-                    if self.valores_shapley[0] > self.valores_shapley[1]:
-                        self.estado_luces = "X_VERDE"
-                    elif self.valores_shapley[1] > self.valores_shapley[0]:
-                        self.estado_luces = "Z_VERDE"
-            else:
-                # Semaforo tradicional de ciclo fijo (cambia cada 5)
-                self.contador_fijo += 1
-                if self.contador_fijo >= 5:
-                    if self.estado_luces == "X_VERDE":
-                        self.estado_luces = "Z_VERDE"
-                    else:
-                        self.estado_luces = "X_VERDE"
-                    self.contador_fijo = 0
+        if self.cola and not self.hay_coche_cruzando():
+            if self.valores_shapley[0] > self.valores_shapley[1]:
+                self.estado_luces = "X_VERDE"
+            elif self.valores_shapley[1] > self.valores_shapley[0]:
+                self.estado_luces = "Z_VERDE"
 
         coalicion_ganadora = 0
         if self.estado_luces == "Z_VERDE":
@@ -129,8 +117,5 @@ class AgenteSemaforo(ap.Agent):
     def step(self):
         self.procesar_buzon()
         self.formar_coaliciones()
-
-        if self.model.p.modo_control == "shapley":
-            self.calcular_shapley()
-
+        self.calcular_shapley()
         self.decidir_y_notificar()

@@ -1,0 +1,5 @@
+# AgentPy instala NumPy y pandas como dependencias.
+agentpy==0.1.5
+pygame==2.6.1
+PyOpenGL==3.1.10
+PyOpenGL-accelerate==3.1.10

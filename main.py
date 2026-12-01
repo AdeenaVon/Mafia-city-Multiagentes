@@ -139,7 +139,6 @@ def main():
     parametros = {
         'steps': 5000,
         'seed': 42,
-        'modo_control': 'shapley',
         'rango_deteccion': 6,
         'max_autos_calle': 4,
         'tasa_x': 0.35,
@@ -171,11 +170,6 @@ def main():
                     running = False
                 elif event.key == pygame.K_p:
                     show_axes = not show_axes
-                elif event.key == pygame.K_m:
-                    if modelo.p.modo_control == 'shapley':
-                        modelo.p.modo_control = 'fijo'
-                    else:
-                        modelo.p.modo_control = 'shapley'
             elif event.type == pygame.MOUSEWHEEL:
                 camera_radius = max(140, min(490, camera_radius - event.y * 18))
 
@@ -228,7 +222,7 @@ def main():
         total_activos = len(modelo.vehiculos)
         fluidez = (en_mov / total_activos * 100.0) if total_activos > 0 else 100.0
         pygame.display.set_caption(
-            f"Ciudad Multiagente | Modo: {modelo.p.modo_control.upper()} (Tecla M) | "
+            "Ciudad Multiagente | Shapley | "
             f"Step: {paso_actual} | Activos: {total_activos} | Fluidez: {fluidez:.1f}% | Completados: {modelo.completados}"
         )
 
