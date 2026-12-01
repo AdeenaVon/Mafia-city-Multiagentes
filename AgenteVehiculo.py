@@ -65,7 +65,8 @@ class AgenteVehiculo(ap.Agent):
         distancia = abs(dx) + abs(dz)
         direccion = [8.0 * dx / distancia, 0.0, 8.0 * dz / distancia]
         salida = [cruce[i] + direccion[i] for i in range(3)]
-        return self.model.espacio_libre(salida, direccion, self.id)
+        return (self.model.espacio_libre(salida, direccion, self.id)
+                and self.model.cupo_circuito(self))
 
     def enviar_request(self, semaforo):
         mensaje = {

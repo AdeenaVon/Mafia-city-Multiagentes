@@ -5,6 +5,8 @@ import pandas as pd
 from itertools import combinations
 
 PESO_ESPERA = 0.25
+VERDE_MINIMO = 4
+ESPERA_MAXIMA = 20
 
 
 class AgenteSemaforo(ap.Agent):
@@ -17,6 +19,8 @@ class AgenteSemaforo(ap.Agent):
         # comunicacion
         self.buzon = []
         self.cola = []
+        self.tiempo_verde = 0
+        self.fase_pendiente = None
 
         # para shapley
         self.coaliciones = {0: [], 1: []}
@@ -82,32 +86,44 @@ class AgenteSemaforo(ap.Agent):
             self.valores_shapley[i] = contribucion
 
     def hay_coche_cruzando(self):
-        # Revisa si algun coche ya paso la linea de alto (eta 0, 1 o 2) y sigue en medio del cruce
-        for peticion in self.cola:
-            if peticion['eta'] < 3:
-                return True
-        return False
+        if any(p['eta'] < 3 for p in self.cola):
+            return True
+        # Esperar a que los coches que salieron del centro liberen el cruce.
+        return any(not v.objetivo and
+                   sum(abs(a - b) for a, b in zip(v.pos, self.pos)) < 16
+                   for v in self.model.vehiculos)
 
     def decidir_y_notificar(self):
-        # Solo cambia de luz si nadie esta a la mitad del cruce
-        if self.cola and not self.hay_coche_cruzando():
-            if self.valores_shapley[0] > self.valores_shapley[1]:
-                self.estado_luces = "X_VERDE"
-            elif self.valores_shapley[1] > self.valores_shapley[0]:
-                self.estado_luces = "Z_VERDE"
+        actual = 0 if self.estado_luces == "X_VERDE" else 1
+        self.tiempo_verde += 1
+        primeros = {g: min(ps, key=lambda p: p['eta'])
+                    for g, ps in self.coaliciones.items() if ps}
+        disponibles = [g for g, p in primeros.items() if p['salida_libre']]
+        urgentes = [g for g in disponibles
+                    if primeros[g]['tiempo_espera'] >= ESPERA_MAXIMA]
 
-        coalicion_ganadora = 0
-        if self.estado_luces == "Z_VERDE":
-            coalicion_ganadora = 1
+        # Priorizar la espera excesiva y, en los demas casos, Shapley.
+        elegido = actual
+        if urgentes:
+            elegido = max(urgentes, key=lambda g: (primeros[g]['tiempo_espera'], g == actual))
+        elif disponibles:
+            elegido = max(disponibles, key=lambda g: (self.valores_shapley[g], g == actual))
 
-        # Mandar mensaje INFORM a los de la cola para que pasem
+        if self.fase_pendiente is None and elegido != actual and self.tiempo_verde >= VERDE_MINIMO:
+            self.fase_pendiente = elegido
+        if self.fase_pendiente is not None and not self.hay_coche_cruzando():
+            if self.fase_pendiente in disponibles:
+                actual = self.fase_pendiente
+                self.estado_luces = "X_VERDE" if actual == 0 else "Z_VERDE"
+                self.tiempo_verde = 0
+            self.fase_pendiente = None
+
         for peticion in self.cola:
             vehiculo = self.model.buscar_vehiculo(peticion['sender'])
             if vehiculo != None:
-                permiso = False
-                if peticion['coalicion'] == coalicion_ganadora:
-                    permiso = True
-
+                # Durante el cambio solo terminan de pasar los coches que ya entraron.
+                permiso = peticion['eta'] < 3 or (
+                    self.fase_pendiente is None and peticion['coalicion'] == actual)
                 mensaje = {
                     'performative': 'INFORM',
                     'ontology': 'estado_semaforo',
